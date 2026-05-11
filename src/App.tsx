@@ -2276,80 +2276,341 @@ function GameView({ onExit }: { onExit: () => void }) {
 }
 
 // ── Main menu + screen router ─────────────────────────────────────────
-function MainMenu({ onPlay }: { onPlay: () => void }) {
-  const stats = loadData().stats || {};
-  const bestSurvived = stats.longestSurvival || 0;
-  const m = Math.floor(bestSurvived / 60);
-  const s = (bestSurvived % 60).toString().padStart(2, '0');
+// ── Classes + character creation ─────────────────────────────────────────
+const CLASSES = [
+  { id: 'warrior', name: 'WARRIOR', blurb: 'Sword and steel. +HP, +ATK',     atk: 4, def: 3, hp: 30 },
+  { id: 'rogue',   name: 'ROGUE',   blurb: 'Quick blade, crits often. +ATK', atk: 6, def: 1, hp: 15 },
+  { id: 'mage',    name: 'MAGE',    blurb: 'Slow but mighty. +DEF, +XP',     atk: 3, def: 4, hp: 20 },
+] as const;
+
+function CharacterCreation({ onCreate }: { onCreate: () => void }) {
+  const [name, setName] = useState('');
+  const [klass, setKlass] = useState<typeof CLASSES[number]['id'] | null>(null);
+  const create = () => {
+    if (!name.trim() || !klass) return;
+    const k = CLASSES.find(c => c.id === klass)!;
+    const d = loadData();
+    d.character = {
+      ...d.character,
+      name: name.trim().slice(0, 14),
+      class: klass,
+      level: 1, xp: 0, xpToNext: 50,
+      atkBonus: k.atk, defBonus: k.def, hpBonus: k.hp,
+      equipment: { weapon: null, armor: null, ring: null },
+    };
+    d.quests = { activeIds: ['ch1_arrival'], completedIds: [] };
+    saveData(d);
+    haptic.success();
+    onCreate();
+  };
   return (
-    <div
-      className="absolute inset-0 flex flex-col items-center justify-between px-6"
+    <div className="absolute inset-0 flex flex-col items-center justify-between px-6"
       style={{
         background: 'radial-gradient(ellipse at center, rgba(15,23,42,0.95), rgba(2,6,23,1))',
-        paddingTop: 'calc(env(safe-area-inset-top) + 3rem)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom) + 2rem)',
+        paddingTop: 'calc(env(safe-area-inset-top) + 2.5rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.5rem)',
+        fontFamily: 'Press Start 2P, monospace',
+        overflow: 'hidden',
+      }}>
+      <div className="text-center">
+        <div className="text-cyan-200/70" style={{ fontSize: 9, letterSpacing: '0.32em' }}>CHAPTER I</div>
+        <div className="font-black text-cyan-300 mt-2" style={{ fontSize: 22, letterSpacing: '0.14em', textShadow: '0 0 18px rgba(34,211,238,0.55)' }}>
+          THE CRYPT AWAITS
+        </div>
+        <div className="text-cyan-100/55 mt-3 max-w-xs mx-auto" style={{ fontSize: 9, lineHeight: 1.6, letterSpacing: '0.06em' }}>
+          A torch in your hand, an oath in your heart.<br/>
+          What name shall the dungeon remember?
+        </div>
+      </div>
+
+      <div className="w-full max-w-xs">
+        <label className="text-cyan-300 block mb-1" style={{ fontSize: 9, letterSpacing: '0.3em' }}>NAME</label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={14}
+          placeholder="thy name…"
+          className="w-full rounded border-2 px-3 py-2 text-white"
+          style={{
+            background: 'rgba(2,6,23,0.85)',
+            borderColor: '#0e7490',
+            fontFamily: 'Press Start 2P, monospace',
+            fontSize: 12,
+            letterSpacing: '0.1em',
+          }}
+        />
+        <label className="text-cyan-300 block mt-4 mb-2" style={{ fontSize: 9, letterSpacing: '0.3em' }}>CLASS</label>
+        <div className="flex flex-col gap-2">
+          {CLASSES.map(c => (
+            <button
+              key={c.id}
+              onClick={() => { setKlass(c.id); haptic.light(); }}
+              className="text-left px-3 py-2 rounded border-2 active:scale-95 transition-transform"
+              style={{
+                borderColor: klass === c.id ? '#fbbf24' : '#0e7490',
+                background: klass === c.id
+                  ? 'linear-gradient(180deg, rgba(251,191,36,0.15), rgba(2,6,23,0.92))'
+                  : 'linear-gradient(180deg, rgba(15,23,42,0.92), rgba(2,6,23,0.92))',
+                boxShadow: klass === c.id ? '0 0 14px rgba(251,191,36,0.5)' : 'none',
+              }}
+            >
+              <div className="font-black text-white" style={{ fontSize: 13, letterSpacing: '0.1em' }}>{c.name}</div>
+              <div className="text-gray-300 mt-1" style={{ fontSize: 9 }}>{c.blurb}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ArcadeButton variant="cyan" onClick={create} className="w-full max-w-xs">
+        ▶ BEGIN THE DELVE
+      </ArcadeButton>
+    </div>
+  );
+}
+
+// ── Quest definitions — inline; can move to JSON when chapters grow ────
+const QUEST_DEFS: Record<string, { title: string; chapter: string; objective: string; reward: string }> = {
+  ch1_arrival: {
+    title: 'Arrival at the Crypt',
+    chapter: 'I',
+    objective: 'Descend to depth 50 in the crypt',
+    reward: '50 gold + the next chapter',
+  },
+  ch1_blooded: {
+    title: 'Blooded Steel',
+    chapter: 'I',
+    objective: 'Slay 30 undead in a single delve',
+    reward: '25 gold',
+  },
+  ch1_relic: {
+    title: 'The Lost Relic',
+    chapter: 'I',
+    objective: 'Survive until the boss room appears',
+    reward: '100 gold + a rare ring',
+  },
+};
+
+// ── Town hub ──────────────────────────────────────────────────────────────
+function TownHub({ onPlay, onCharacter, onTavern }: {
+  onPlay: () => void;
+  onCharacter: () => void;
+  onTavern: () => void;
+}) {
+  const data = loadData();
+  const ch = data.character;
+  const klass = CLASSES.find(c => c.id === ch.class);
+  return (
+    <div
+      className="absolute inset-0 flex flex-col px-5"
+      style={{
+        background: 'radial-gradient(ellipse at top, rgba(30,58,138,0.30), rgba(2,6,23,1) 70%)',
+        paddingTop: 'calc(env(safe-area-inset-top) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)',
         fontFamily: 'Press Start 2P, monospace',
         overflow: 'hidden',
       }}
     >
-      {/* Title */}
-      <div className="text-center">
-        <div
-          className="font-black text-cyan-300"
-          style={{ fontSize: 28, letterSpacing: '0.16em', textShadow: '0 0 24px rgba(34,211,238,0.55)' }}
+      <div className="flex items-start justify-between">
+        <div>
+          <div className="text-cyan-200/70" style={{ fontSize: 8, letterSpacing: '0.3em' }}>VILLAGE OF</div>
+          <div className="font-black text-cyan-300" style={{ fontSize: 22, letterSpacing: '0.14em', textShadow: '0 0 16px rgba(34,211,238,0.55)' }}>
+            ASHWAKE
+          </div>
+        </div>
+        <button
+          onClick={onCharacter}
+          className="px-3 py-2 rounded border-2 border-cyan-400/60 bg-black/70 text-left active:scale-95"
+          style={{ minWidth: 132 }}
         >
-          CRYPT
-        </div>
-        <div
-          className="font-black text-cyan-300 mt-1"
-          style={{ fontSize: 28, letterSpacing: '0.16em', textShadow: '0 0 24px rgba(34,211,238,0.55)' }}
-        >
-          CRAWLER
-        </div>
-        <div className="text-cyan-200/60 mt-3" style={{ fontSize: 9, letterSpacing: '0.3em' }}>
-          DESCEND INTO THE ENDLESS DUNGEON
-        </div>
+          <div className="text-cyan-300" style={{ fontSize: 8, letterSpacing: '0.25em' }}>{klass?.name || '—'}</div>
+          <div className="text-white font-black mt-0.5" style={{ fontSize: 12, letterSpacing: '0.06em' }}>{ch.name || '?'}</div>
+          <div className="text-amber-300/80 mt-1" style={{ fontSize: 8, letterSpacing: '0.18em' }}>LV {ch.level}</div>
+        </button>
       </div>
 
-      {/* Stats grid — only shown if any best exists */}
-      <div className="w-full max-w-xs">
-        <div className="grid grid-cols-2 gap-2">
-          {([
-            ['Best Depth',    stats.bestDungeonDepth ?? 0],
-            ['Best Kills',    stats.bestDungeonKills ?? 0],
-            ['Best Gold',     stats.bestDungeonGold ?? 0],
-            ['Longest Run',   `${m}:${s}`],
-          ] as Array<[string, string | number]>).map(([label, value]) => (
-            <div key={label} className="rounded-md border-2 px-3 py-2 flex flex-col" style={{
-              borderColor: '#0e7490',
-              background: 'linear-gradient(180deg, rgba(15,23,42,0.92), rgba(2,6,23,0.92))',
-            }}>
-              <div className="text-[8px] tracking-widest uppercase text-cyan-300" style={{ fontFamily: 'Press Start 2P, monospace' }}>{label}</div>
-              <div className="text-white font-black text-lg tabular-nums leading-tight" style={{ fontSize: 16 }}>{value}</div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center justify-center gap-2">
-          <span className="text-amber-300 font-black tabular-nums" style={{ fontSize: 13 }}>${loadData().coins ?? 0}</span>
+      <div className="grid grid-cols-2 gap-3 mt-6">
+        {[
+          { id: 'arena',    title: 'ARENA',    sub: 'enter the dungeon', primary: true,  onClick: onPlay,   icon: '⚔' },
+          { id: 'tavern',   title: 'TAVERN',   sub: 'quest board',       primary: false, onClick: onTavern, icon: '🍺' },
+          { id: 'shop',     title: 'SHOP',     sub: 'gear & potions',    primary: false, onClick: () => alert('TODO: shop'),    icon: '🛒' },
+          { id: 'trainer',  title: 'TRAINER',  sub: 'skill upgrades',    primary: false, onClick: () => alert('TODO: trainer'), icon: '🧙' },
+          { id: 'journal',  title: 'JOURNAL',  sub: 'lore & records',    primary: false, onClick: () => alert('TODO: journal'), icon: '📜' },
+          { id: 'settings', title: 'SETTINGS', sub: 'audio · haptics',   primary: false, onClick: () => alert('TODO: settings'),icon: '⚙' },
+        ].map(b => (
+          <button
+            key={b.id}
+            onClick={b.onClick}
+            className="rounded-lg border-2 px-3 py-4 text-left active:scale-95 transition-transform"
+            style={{
+              borderColor: b.primary ? '#fbbf24' : '#0e7490',
+              background: b.primary
+                ? 'linear-gradient(180deg, rgba(251,191,36,0.18), rgba(2,6,23,0.92))'
+                : 'linear-gradient(180deg, rgba(15,23,42,0.92), rgba(2,6,23,0.92))',
+              boxShadow: b.primary ? '0 0 18px rgba(251,191,36,0.55)' : '0 0 10px rgba(34,211,238,0.18)',
+            }}
+          >
+            <div style={{ fontSize: 22 }}>{b.icon}</div>
+            <div className="font-black text-white mt-1" style={{ fontSize: 13, letterSpacing: '0.1em' }}>{b.title}</div>
+            <div className="text-cyan-100/60 mt-1" style={{ fontSize: 8, letterSpacing: '0.18em' }}>{b.sub}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-auto flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-amber-300 font-black tabular-nums" style={{ fontSize: 14 }}>${data.coins ?? 0}</span>
           <span className="text-amber-200/60" style={{ fontSize: 8, letterSpacing: '0.2em' }}>VAULT</span>
         </div>
+        <div className="text-cyan-100/40" style={{ fontSize: 8, letterSpacing: '0.2em' }}>
+          DEPTH BEST {data.stats?.bestDungeonDepth ?? 0}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Character sheet ───────────────────────────────────────────────────────
+function CharacterSheet({ onBack }: { onBack: () => void }) {
+  const data = loadData();
+  const ch = data.character;
+  const klass = CLASSES.find(c => c.id === ch.class);
+  return (
+    <div className="absolute inset-0 px-5"
+      style={{
+        background: 'radial-gradient(ellipse at center, rgba(15,23,42,0.95), rgba(2,6,23,1))',
+        paddingTop: 'calc(env(safe-area-inset-top) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)',
+        fontFamily: 'Press Start 2P, monospace',
+        overflow: 'auto',
+      }}>
+      <div className="flex justify-between items-start">
+        <button
+          onClick={onBack}
+          className="px-3 py-1 text-cyan-200 border-2 border-cyan-400/50 rounded bg-black/70 active:scale-95"
+          style={{ fontSize: 9, letterSpacing: '0.2em' }}
+        >‹ TOWN</button>
+        <div className="text-amber-300 font-black tabular-nums" style={{ fontSize: 13 }}>${data.coins ?? 0}</div>
       </div>
 
-      {/* Buttons */}
-      <div className="w-full max-w-xs flex flex-col gap-2">
-        <ArcadeButton variant="cyan" onClick={onPlay} className="w-full">
-          ⚔ ENTER DUNGEON
-        </ArcadeButton>
-        <ArcadeButton variant="ghost" onClick={() => alert('TODO: settings page')} className="w-full">
-          ⚙ SETTINGS
-        </ArcadeButton>
+      <div className="text-center mt-4">
+        <div className="text-cyan-300" style={{ fontSize: 9, letterSpacing: '0.3em' }}>{klass?.name || '—'}</div>
+        <div className="text-white font-black mt-1" style={{ fontSize: 24, letterSpacing: '0.06em', textShadow: '0 0 14px rgba(34,211,238,0.55)' }}>
+          {ch.name || '—'}
+        </div>
+        <div className="text-amber-300/80 mt-1" style={{ fontSize: 10, letterSpacing: '0.2em' }}>
+          LEVEL {ch.level} · {ch.xp}/{ch.xpToNext} XP
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-3 gap-2 max-w-xs mx-auto">
+        {([
+          ['HP',  100 + ch.hpBonus,  '#ef4444'],
+          ['ATK', 10  + ch.atkBonus, '#fbbf24'],
+          ['DEF', 0   + ch.defBonus, '#22d3ee'],
+        ] as Array<[string, number, string]>).map(([label, value, colour]) => (
+          <div key={label} className="rounded-md border-2 px-2 py-2 text-center" style={{
+            borderColor: colour,
+            background: 'linear-gradient(180deg, rgba(15,23,42,0.92), rgba(2,6,23,0.92))',
+          }}>
+            <div className="tracking-widest uppercase" style={{ color: colour, fontSize: 8 }}>{label}</div>
+            <div className="text-white font-black tabular-nums" style={{ fontSize: 16 }}>{value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 max-w-xs mx-auto">
+        <div className="text-cyan-300 mb-2" style={{ fontSize: 9, letterSpacing: '0.3em' }}>EQUIPMENT</div>
+        {(['weapon', 'armor', 'ring'] as const).map(slot => (
+          <div key={slot} className="flex items-center justify-between rounded border-2 border-cyan-400/30 bg-black/60 px-3 py-2 mb-2">
+            <div className="text-cyan-200/70 uppercase" style={{ fontSize: 9, letterSpacing: '0.2em' }}>{slot}</div>
+            <div className="text-gray-400" style={{ fontSize: 9, letterSpacing: '0.15em' }}>
+              {ch.equipment[slot] ? ch.equipment[slot].name : '— empty —'}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Tavern (quest board) ─────────────────────────────────────────────────
+function Tavern({ onBack }: { onBack: () => void }) {
+  const data = loadData();
+  const activeIds: string[] = data.quests?.activeIds || [];
+  const completedIds: string[] = data.quests?.completedIds || [];
+  return (
+    <div className="absolute inset-0 px-5"
+      style={{
+        background: 'radial-gradient(ellipse at top, rgba(120,53,15,0.30), rgba(2,6,23,1) 70%)',
+        paddingTop: 'calc(env(safe-area-inset-top) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)',
+        fontFamily: 'Press Start 2P, monospace',
+        overflow: 'auto',
+      }}>
+      <button
+        onClick={onBack}
+        className="px-3 py-1 text-cyan-200 border-2 border-cyan-400/50 rounded bg-black/70 active:scale-95 mb-4"
+        style={{ fontSize: 9, letterSpacing: '0.2em' }}
+      >‹ TOWN</button>
+      <div className="text-amber-300" style={{ fontSize: 9, letterSpacing: '0.3em' }}>THE TAVERN</div>
+      <div className="text-white font-black mt-1" style={{ fontSize: 20, letterSpacing: '0.14em' }}>QUEST BOARD</div>
+      <div className="text-amber-100/55 mt-3 mb-4 max-w-sm" style={{ fontSize: 9, lineHeight: 1.6, letterSpacing: '0.06em' }}>
+        The tavernkeeper slides a worn parchment across the bar.
+      </div>
+
+      {activeIds.length === 0 && completedIds.length === 0 && (
+        <div className="text-gray-400" style={{ fontSize: 9 }}>No quests yet.</div>
+      )}
+      <div className="flex flex-col gap-2 max-w-md">
+        {activeIds.map(id => {
+          const q = QUEST_DEFS[id];
+          if (!q) return null;
+          return (
+            <div key={id} className="rounded border-2 border-amber-400/55 bg-black/70 px-3 py-2">
+              <div className="flex items-center justify-between">
+                <div className="text-amber-300" style={{ fontSize: 8, letterSpacing: '0.25em' }}>CHAPTER {q.chapter}</div>
+                <div className="text-cyan-300" style={{ fontSize: 8, letterSpacing: '0.2em' }}>ACTIVE</div>
+              </div>
+              <div className="text-white font-black mt-1" style={{ fontSize: 12, letterSpacing: '0.08em' }}>{q.title}</div>
+              <div className="text-gray-300 mt-1" style={{ fontSize: 9, lineHeight: 1.5 }}>{q.objective}</div>
+              <div className="text-amber-200/70 mt-2" style={{ fontSize: 8, letterSpacing: '0.18em' }}>REWARD: {q.reward}</div>
+            </div>
+          );
+        })}
+        {completedIds.map(id => {
+          const q = QUEST_DEFS[id];
+          if (!q) return null;
+          return (
+            <div key={id} className="rounded border-2 border-gray-600/50 bg-black/50 px-3 py-2 opacity-70">
+              <div className="flex items-center justify-between">
+                <div className="text-gray-400" style={{ fontSize: 8, letterSpacing: '0.25em' }}>CHAPTER {q.chapter}</div>
+                <div className="text-cyan-200/50" style={{ fontSize: 8, letterSpacing: '0.2em' }}>COMPLETED</div>
+              </div>
+              <div className="text-gray-300 font-black mt-1" style={{ fontSize: 12, letterSpacing: '0.08em' }}>{q.title}</div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'menu' | 'game'>('menu');
-  if (screen === 'game') return <GameView onExit={() => setScreen('menu')} />;
-  return <MainMenu onPlay={() => setScreen('game')} />;
+  const [screen, setScreen] = useState<'town' | 'game' | 'character' | 'tavern'>('town');
+  const [, force] = useState(0);
+  const data = loadData();
+  // First-launch: character not yet created. Force the creation flow.
+  if (!data.character?.class) {
+    return <CharacterCreation onCreate={() => force(v => v + 1)} />;
+  }
+  if (screen === 'game')      return <GameView onExit={() => setScreen('town')} />;
+  if (screen === 'character') return <CharacterSheet onBack={() => setScreen('town')} />;
+  if (screen === 'tavern')    return <Tavern onBack={() => setScreen('town')} />;
+  return (
+    <TownHub
+      onPlay={() => setScreen('game')}
+      onCharacter={() => setScreen('character')}
+      onTavern={() => setScreen('tavern')}
+    />
+  );
 }

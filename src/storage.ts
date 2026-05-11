@@ -5,6 +5,29 @@ const KEY = 'cryptCrawler.v1';
 const defaultData = () => ({
   coins: 0,
   totalCoinsEarned: 0,
+  // Persistent character — created on first launch, levels up between runs.
+  character: {
+    name: '',
+    class: null as null | 'warrior' | 'rogue' | 'mage',
+    level: 1,
+    xp: 0,
+    xpToNext: 50,
+    // Permanent stat bonuses from levelups + meta upgrades.
+    atkBonus: 0,
+    defBonus: 0,
+    hpBonus: 0,
+    // Equipped gear (placeholders until shop/loot lands).
+    equipment: {
+      weapon: null as any,
+      armor:  null as any,
+      ring:   null as any,
+    },
+  },
+  // Quest log — story-driven objectives that span runs.
+  quests: {
+    activeIds: [] as string[],
+    completedIds: [] as string[],
+  },
   stats: {
     totalKills: 0,
     totalRuns: 0,
@@ -29,6 +52,12 @@ export const loadData = () => {
     return {
       ...d,
       ...parsed,
+      character: {
+        ...d.character,
+        ...(parsed.character || {}),
+        equipment: { ...d.character.equipment, ...((parsed.character && parsed.character.equipment) || {}) },
+      },
+      quests: { ...d.quests, ...(parsed.quests || {}) },
       stats: { ...d.stats, ...(parsed.stats || {}) },
       settings: { ...d.settings, ...(parsed.settings || {}) },
     };
