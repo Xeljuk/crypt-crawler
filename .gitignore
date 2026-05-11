@@ -1,0 +1,28 @@
+node_modules
+dist
+dist-ssr
+*.log
+.DS_Store
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.sw?
+
+# Vercel
+.vercel
+
+# iOS / Capacitor build artefacts
+ios/DerivedData
+ios/App/Pods
+ios/App/build
+
+# Secrets + scratch
+.env
+.env.local
+.claude/
+src/assets/sheets/_candidates/
+src/assets/sheets/_master/
+tmp/
