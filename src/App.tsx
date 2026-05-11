@@ -1422,8 +1422,7 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, sx: number, sy: nu
 }
 
 // ── Component ────────────────────────────────────────────────────────────
-export default function App() {
-  const onExit = () => window.location.reload();
+function GameView({ onExit }: { onExit: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<any>(null);
 
@@ -2274,4 +2273,83 @@ export default function App() {
       )}
     </div>
   );
+}
+
+// ── Main menu + screen router ─────────────────────────────────────────
+function MainMenu({ onPlay }: { onPlay: () => void }) {
+  const stats = loadData().stats || {};
+  const bestSurvived = stats.longestSurvival || 0;
+  const m = Math.floor(bestSurvived / 60);
+  const s = (bestSurvived % 60).toString().padStart(2, '0');
+  return (
+    <div
+      className="absolute inset-0 flex flex-col items-center justify-between px-6"
+      style={{
+        background: 'radial-gradient(ellipse at center, rgba(15,23,42,0.95), rgba(2,6,23,1))',
+        paddingTop: 'calc(env(safe-area-inset-top) + 3rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 2rem)',
+        fontFamily: 'Press Start 2P, monospace',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Title */}
+      <div className="text-center">
+        <div
+          className="font-black text-cyan-300"
+          style={{ fontSize: 28, letterSpacing: '0.16em', textShadow: '0 0 24px rgba(34,211,238,0.55)' }}
+        >
+          CRYPT
+        </div>
+        <div
+          className="font-black text-cyan-300 mt-1"
+          style={{ fontSize: 28, letterSpacing: '0.16em', textShadow: '0 0 24px rgba(34,211,238,0.55)' }}
+        >
+          CRAWLER
+        </div>
+        <div className="text-cyan-200/60 mt-3" style={{ fontSize: 9, letterSpacing: '0.3em' }}>
+          DESCEND INTO THE ENDLESS DUNGEON
+        </div>
+      </div>
+
+      {/* Stats grid — only shown if any best exists */}
+      <div className="w-full max-w-xs">
+        <div className="grid grid-cols-2 gap-2">
+          {([
+            ['Best Depth',    stats.bestDungeonDepth ?? 0],
+            ['Best Kills',    stats.bestDungeonKills ?? 0],
+            ['Best Gold',     stats.bestDungeonGold ?? 0],
+            ['Longest Run',   `${m}:${s}`],
+          ] as Array<[string, string | number]>).map(([label, value]) => (
+            <div key={label} className="rounded-md border-2 px-3 py-2 flex flex-col" style={{
+              borderColor: '#0e7490',
+              background: 'linear-gradient(180deg, rgba(15,23,42,0.92), rgba(2,6,23,0.92))',
+            }}>
+              <div className="text-[8px] tracking-widest uppercase text-cyan-300" style={{ fontFamily: 'Press Start 2P, monospace' }}>{label}</div>
+              <div className="text-white font-black text-lg tabular-nums leading-tight" style={{ fontSize: 16 }}>{value}</div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center justify-center gap-2">
+          <span className="text-amber-300 font-black tabular-nums" style={{ fontSize: 13 }}>${loadData().coins ?? 0}</span>
+          <span className="text-amber-200/60" style={{ fontSize: 8, letterSpacing: '0.2em' }}>VAULT</span>
+        </div>
+      </div>
+
+      {/* Buttons */}
+      <div className="w-full max-w-xs flex flex-col gap-2">
+        <ArcadeButton variant="cyan" onClick={onPlay} className="w-full">
+          ⚔ ENTER DUNGEON
+        </ArcadeButton>
+        <ArcadeButton variant="ghost" onClick={() => alert('TODO: settings page')} className="w-full">
+          ⚙ SETTINGS
+        </ArcadeButton>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [screen, setScreen] = useState<'menu' | 'game'>('menu');
+  if (screen === 'game') return <GameView onExit={() => setScreen('menu')} />;
+  return <MainMenu onPlay={() => setScreen('game')} />;
 }
